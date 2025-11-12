@@ -14,12 +14,16 @@ This tool helps identify which repositories might have committed `node_modules` 
    ```
 
 2. **Create a GitHub Personal Access Token:**
-   - Go to https://github.com/settings/tokens
-   - Click "Generate new token (classic)"
-   - Give it a descriptive name (e.g., "GitHub Stats Analyzer")
-   - Select the `repo` scope (this gives full access to your public and private repositories)
-   - Click "Generate token"
-   - Copy the token
+
+   Create your token here: https://github.com/settings/tokens/new
+
+   - **Note**: Give it a descriptive name (e.g., "GitHub Stats Analyzer")
+   - **Expiration**: Choose your preferred expiration (recommended: 90 days)
+   - **Select scopes**: Check the following scope:
+     - ✅ **`repo`** - Full control of private repositories
+       - This includes access to public repositories, private repositories, and archived repositories
+   - Click "Generate token" at the bottom of the page
+   - **Important**: Copy the token immediately - you won't be able to see it again!
 
 3. **Configure environment variables:**
    ```bash
@@ -44,18 +48,56 @@ pnpm start
 The tool will:
 1. Fetch all your repositories (public and private)
 2. Get language statistics for each repository
-3. Calculate JavaScript percentages
-4. Display results sorted by JavaScript percentage
-5. Show repositories with >50% JavaScript (likely suspects)
-6. Calculate your overall language distribution across all repos
+3. **Scan for suspicious files** (node_modules, .env, build outputs, etc.)
+4. **Flag repositories with committed node_modules**
+5. Calculate JavaScript percentages
+6. Display results sorted by JavaScript percentage
+7. Show repositories with >50% JavaScript (likely suspects)
+8. Calculate your overall language distribution across all repos
+9. **Generate comprehensive reports** in multiple formats
 
 ## Output
 
-The tool provides:
+### Console Output
+The tool displays:
+- **Progress updates**: Real-time progress as it analyzes each repo
 - **Repository list**: All repos with JavaScript, sorted by JS percentage
 - **Detailed stats**: For each repo, shows all languages and their percentages
 - **Suspects**: Highlights repos with >50% JavaScript
+- **node_modules warnings**: Lists any repos with committed node_modules
 - **Overall distribution**: Your actual language breakdown across all repos
+
+### Generated Reports
+
+All reports are saved in the `reports/` directory with timestamps:
+
+1. **JSON Report** (`suspicious-repos-YYYY-MM-DD.json`)
+   - Structured data grouped by issue type:
+     ```json
+     {
+       "node_modules": ["https://github.com/user/repo1", ...],
+       "build_dirs": ["https://github.com/user/repo2", ...],
+       "dotenv_files": ["https://github.com/user/repo3", ...],
+       "extremely_large_repos": ["https://github.com/user/repo4", ...],
+       "single_commit_repos": ["https://github.com/user/repo5", ...],
+       "metadata": {
+         "generated_at": "2025-11-12T...",
+         "total_repos": 260,
+         "repos_analyzed": 260
+       }
+     }
+     ```
+   - **Note**: `.env.example` files are NOT flagged - only actual `.env` and `.env.local` files
+
+2. **Markdown Report** (`report-YYYY-MM-DD.md`)
+   - Human-readable summary with:
+     - Overall statistics
+     - Language distribution table
+     - Repositories with node_modules committed
+     - High JavaScript percentage repositories
+     - Repositories with build directories
+     - Repositories with .env files
+     - Extremely large repositories (>100MB)
 
 ## Example Output
 
