@@ -25,8 +25,10 @@ export async function getAllRepos(octokit: Octokit) {
         visibility: 'all',
       })
 
-      // Filter out forked repositories
-      const ownRepos = response.data.filter(repo => !repo.fork)
+      // Filter out forked and archived repositories
+      const ownRepos = response.data.filter(
+        repo => !repo.fork && !repo.archived
+      )
       repos.push(...ownRepos)
 
       if (response.data.length < 100) {
@@ -42,7 +44,9 @@ export async function getAllRepos(octokit: Octokit) {
   }
 
   console.log(
-    chalk.green(`Found ${repos.length} repositories (excluding forks)\n`)
+    chalk.green(
+      `Found ${repos.length} repositories (excluding forks and archived)\n`
+    )
   )
 
   return repos
@@ -165,5 +169,41 @@ export async function getCommitCount(
     return commits.length
   } catch {
     return 0
+  }
+}
+
+export async function getBranches(
+  octokit: Octokit,
+  owner: string,
+  repo: string
+): Promise<{ main: string; other: string[] }> {
+  try {
+    // Get default branch
+    const { data: repoData } = await octokit.repos.get({
+      owner,
+      repo,
+    })
+    const defaultBranch = repoData.default_branch
+
+    // Get all branches
+    const { data: branches } = await octokit.repos.listBranches({
+      owner,
+      repo,
+      per_page: 100,
+    })
+
+    const otherBranches = branches
+      .map(b => b.name)
+      .filter(name => name !== defaultBranch)
+
+    return {
+      main: defaultBranch,
+      other: otherBranches,
+    }
+  } catch {
+    return {
+      main: 'main',
+      other: [],
+    }
   }
 }

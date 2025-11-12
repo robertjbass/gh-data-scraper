@@ -1,17 +1,36 @@
 import * as fs from 'fs'
 import * as path from 'path'
 import { createHash } from 'crypto'
+import type { Octokit } from '@octokit/rest'
 import type {
   RepairLog,
   RepairLogEntry,
   RepairRepoEntry,
   RepoStats,
+  RepoList,
+  RepoListEntry,
 } from './types.js'
+import { getBranches } from './github.js'
 
+const DATA_DIR = 'data'
 const REPAIR_LOG_FILE = 'repair_log.json'
+const REPO_LIST_FILE = 'repo_list.json'
+
+function ensureDataDirectory(): void {
+  const dataPath = path.join(process.cwd(), DATA_DIR)
+  if (!fs.existsSync(dataPath)) {
+    fs.mkdirSync(dataPath, { recursive: true })
+  }
+}
 
 function getRepairLogPath(): string {
-  return path.join(process.cwd(), REPAIR_LOG_FILE)
+  ensureDataDirectory()
+  return path.join(process.cwd(), DATA_DIR, REPAIR_LOG_FILE)
+}
+
+function getRepoListPath(): string {
+  ensureDataDirectory()
+  return path.join(process.cwd(), DATA_DIR, REPO_LIST_FILE)
 }
 
 function generateLogId(timestamp: string): string {
@@ -38,7 +57,10 @@ export function saveRepairLog(log: RepairLog): void {
   fs.writeFileSync(logPath, JSON.stringify(log, null, 2))
 }
 
-export function createRepairLogEntry(repoStats: RepoStats[]): RepairLogEntry {
+export async function createRepairLogEntry(
+  octokit: Octokit,
+  repoStats: RepoStats[]
+): Promise<RepairLogEntry> {
   const timestamp = new Date().toISOString()
   const id = generateLogId(timestamp)
 
@@ -46,36 +68,45 @@ export function createRepairLogEntry(repoStats: RepoStats[]): RepairLogEntry {
     repo => repo.hasNodeModules || repo.hasBuildDirs || repo.hasDotEnv
   )
 
-  const repos: RepairRepoEntry[] = problematicRepos.map(repo => {
-    const committed: string[] = []
-    const actions: RepairRepoEntry['actions'] = []
+  const repos: RepairRepoEntry[] = await Promise.all(
+    problematicRepos.map(async repo => {
+      const committed: string[] = []
+      const actions: RepairRepoEntry['actions'] = []
 
-    if (repo.hasNodeModules) committed.push('node_modules')
-    if (repo.hasBuildDirs) committed.push('build directories')
-    if (repo.hasDotEnv) committed.push('.env files')
+      if (repo.hasNodeModules) committed.push('node_modules')
+      if (repo.hasBuildDirs) committed.push('build directories')
+      if (repo.hasDotEnv) committed.push('.env files')
 
-    // Determine actions based on repo state
-    // We'll need to check if .gitignore exists via GitHub API
-    const hasGitignore = repo.suspiciousFiles.some(f => f.path === '.gitignore')
+      // Determine actions based on repo state
+      // We'll need to check if .gitignore exists via GitHub API
+      const hasGitignore = repo.suspiciousFiles.some(
+        f => f.path === '.gitignore'
+      )
 
-    if (hasGitignore) {
-      actions.push('UPDATE_GITIGNORE')
-    } else {
-      actions.push('CREATE_GITIGNORE')
-    }
+      if (hasGitignore) {
+        actions.push('UPDATE_GITIGNORE')
+      } else {
+        actions.push('CREATE_GITIGNORE')
+      }
 
-    actions.push('REMOVE_CACHED_FILES')
-    actions.push('RECOMMIT_PROJECT')
+      actions.push('REMOVE_CACHED_FILES')
+      actions.push('RECOMMIT_PROJECT')
 
-    return {
-      repo: repo.name,
-      url: repo.url,
-      committed,
-      hasGitignore,
-      actions,
-      hasBeenCleanedUp: false,
-    }
-  })
+      // Fetch branch information
+      const [owner, repoName] = repo.name.split('/')
+      const branches = await getBranches(octokit, owner, repoName)
+
+      return {
+        repo: repo.name,
+        url: repo.url,
+        committed,
+        hasGitignore,
+        actions,
+        branches,
+        hasBeenCleanedUp: false,
+      }
+    })
+  )
 
   return {
     id,
@@ -120,7 +151,7 @@ export function markRepoAsCleanedUp(
   const repo = entry.repos.find(r => r.url === repoUrl)
 
   if (repo) {
-    repo.hasBeenCleanedUp = !error
+    repo.hasBeenCleanedUp = true // Mark as cleaned up regardless of error (attempted)
     repo.cleanedUpAt = new Date().toISOString()
     if (error) {
       repo.error = error
@@ -198,4 +229,67 @@ export function isRepairLogFromToday(): boolean {
 export function repairLogExists(): boolean {
   const logPath = getRepairLogPath()
   return fs.existsSync(logPath)
+}
+
+// Repo List functions
+export function loadRepoList(): RepoList | null {
+  const repoListPath = getRepoListPath()
+
+  if (!fs.existsSync(repoListPath)) {
+    return null
+  }
+
+  try {
+    const content = fs.readFileSync(repoListPath, 'utf-8')
+    return JSON.parse(content) as RepoList
+  } catch {
+    return null
+  }
+}
+
+export function saveRepoList(repoList: RepoList): void {
+  const repoListPath = getRepoListPath()
+  fs.writeFileSync(repoListPath, JSON.stringify(repoList, null, 2))
+}
+
+export async function createRepoList(
+  octokit: Octokit,
+  repoStats: RepoStats[]
+): Promise<RepoList> {
+  const timestamp = new Date().toISOString()
+  const id = generateLogId(timestamp)
+
+  const repos: RepoListEntry[] = await Promise.all(
+    repoStats.map(async repo => {
+      // Fetch branch information
+      const [owner, repoName] = repo.name.split('/')
+      const branches = await getBranches(octokit, owner, repoName)
+
+      return {
+        repo: repo.name,
+        url: repo.url,
+        branches,
+        private: repo.private,
+        size: repo.size,
+        languages: repo.languages,
+        hasNodeModules: repo.hasNodeModules,
+        hasBuildDirs: repo.hasBuildDirs,
+        hasDotEnv: repo.hasDotEnv,
+        isExtremelyLarge: repo.isExtremelyLarge,
+        isSingleCommit: repo.isSingleCommit,
+      }
+    })
+  )
+
+  return {
+    id,
+    created: timestamp,
+    repos,
+    totalRepos: repoStats.length,
+  }
+}
+
+export function repoListExists(): boolean {
+  const repoListPath = getRepoListPath()
+  return fs.existsSync(repoListPath)
 }

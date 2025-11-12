@@ -3,7 +3,12 @@ import chalk from 'chalk'
 import { getAllRepos } from '../lib/github.js'
 import { analyzeAllRepositories } from '../lib/analysis.js'
 import { displayResults, saveReports } from '../lib/reports.js'
-import { createRepairLogEntry, addRepairLogEntry } from '../lib/repair-log.js'
+import {
+  createRepairLogEntry,
+  addRepairLogEntry,
+  createRepoList,
+  saveRepoList,
+} from '../lib/repair-log.js'
 import type { JsonReport } from '../lib/types.js'
 
 export async function scanCommand(
@@ -21,12 +26,23 @@ export async function scanCommand(
 
     const { jsonReport } = saveReports(repoStats)
 
-    // Generate and save repair log
-    const repairEntry = createRepairLogEntry(repoStats)
+    // Generate and save repair log and repo list
+    console.log(chalk.dim('Fetching branch information...\n'))
+
+    // Create both logs in parallel
+    const [repairEntry, repoList] = await Promise.all([
+      createRepairLogEntry(octokit, repoStats),
+      createRepoList(octokit, repoStats),
+    ])
+
     addRepairLogEntry(repairEntry)
+    saveRepoList(repoList)
 
     console.log(
-      chalk.green(`✅ Repair log created: ${chalk.bold(repairEntry.id)}\n`)
+      chalk.green(`✅ Repair log created: ${chalk.bold(repairEntry.id)}`)
+    )
+    console.log(
+      chalk.green(`✅ Repo list created: ${chalk.bold(repoList.id)}\n`)
     )
 
     console.log('\n' + chalk.gray('='.repeat(20)))

@@ -9,7 +9,6 @@ import {
   fixAllReposCommand,
   fixSpecificRepoCommand,
 } from './commands/fix-repos-direct.js'
-import { testSingleRepoCommand } from './commands/test-single-repo.js'
 
 // Graceful shutdown handler
 let isShuttingDown = false
@@ -161,71 +160,70 @@ async function main() {
 
   // Parse flags
   const isDryRun = args.includes('--dry-run')
-  const repoIndex = args.indexOf('--repo')
-  const hasRepoFlag = repoIndex !== -1
+  const filteredArgs = args.filter(arg => arg !== '--dry-run')
 
-  // If --test flag is provided, run test mode with single repo
-  if (command === '--test') {
-    await testSingleRepoCommand(octokit, isDryRun)
-    console.log(chalk.green('\n✅ Done!\n'))
-    process.exit(0)
-  }
+  // Handle --fix command
+  if (command === '--fix') {
+    const repoIndex = filteredArgs.indexOf('--repo')
+    const hasRepoFlag = repoIndex !== -1
+    const hasAllFlag = filteredArgs.includes('--all')
 
-  // If --fix flag is provided with --repo, fix specific repository
-  if (command === '--fix' && hasRepoFlag) {
-    const repoIdentifier = args[repoIndex + 1]
-    if (!repoIdentifier || repoIdentifier.startsWith('--')) {
+    // Check if there's a positional argument (repo name without --repo flag)
+    const positionalRepo =
+      filteredArgs.length > 1 &&
+      !filteredArgs[1].startsWith('--') &&
+      filteredArgs[1] !== '--fix'
+        ? filteredArgs[1]
+        : null
+
+    if (hasRepoFlag) {
+      // --fix --repo <identifier>
+      const repoIdentifier = filteredArgs[repoIndex + 1]
+      if (!repoIdentifier || repoIdentifier.startsWith('--')) {
+        console.log(
+          chalk.red(
+            '\n❌ Error: --repo flag requires a repository identifier\n'
+          )
+        )
+        console.log(chalk.dim('Usage: pnpm fix <repo-name|owner/repo|url>'))
+        console.log(chalk.dim('   or: pnpm fix --all'))
+        console.log(chalk.dim('\nExamples:'))
+        console.log(chalk.dim('  pnpm fix my-repo'))
+        console.log(chalk.dim('  pnpm fix username/my-repo'))
+        console.log(chalk.dim('  pnpm fix https://github.com/username/my-repo'))
+        console.log(chalk.dim('  pnpm fix --all\n'))
+        process.exit(1)
+      }
+      await fixSpecificRepoCommand(octokit, repoIdentifier, isDryRun)
+    } else if (hasAllFlag) {
+      // --fix --all
+      await fixAllReposCommand(octokit, isDryRun)
+    } else if (positionalRepo) {
+      // --fix <repo-name> (shorthand syntax)
+      await fixSpecificRepoCommand(octokit, positionalRepo, isDryRun)
+    } else {
+      // --fix with no arguments
       console.log(
-        chalk.red('\n❌ Error: --repo flag requires a repository identifier\n')
+        chalk.red('\n❌ Error: --fix requires a repository or --all flag\n')
+      )
+      console.log(chalk.dim('Usage:'))
+      console.log(
+        chalk.cyan('  pnpm fix <repo-name>  ') +
+          chalk.dim('Fix a specific repository')
       )
       console.log(
-        chalk.dim('Usage: pnpm fix --repo <repo-name|owner/repo|url>')
+        chalk.cyan('  pnpm fix --all        ') +
+          chalk.dim('Fix all problematic repositories')
       )
-      console.log(chalk.dim('Examples:'))
-      console.log(chalk.dim('  pnpm fix --repo my-repo'))
-      console.log(chalk.dim('  pnpm fix --repo username/my-repo'))
-      console.log(
-        chalk.dim('  pnpm fix --repo https://github.com/username/my-repo')
-      )
-      console.log(
-        chalk.dim('  pnpm fix --repo https://github.com/username/my-repo.git\n')
-      )
+      console.log(chalk.dim('\nExamples:'))
+      console.log(chalk.cyan('  pnpm fix my-repo'))
+      console.log(chalk.cyan('  pnpm fix username/my-repo'))
+      console.log(chalk.cyan('  pnpm fix --all\n'))
       process.exit(1)
     }
-    await fixSpecificRepoCommand(octokit, repoIdentifier, isDryRun)
+
     console.log(chalk.green('\n✅ Done!\n'))
     process.exit(0)
-  }
-
-  // If --fix flag is provided with --all, fix all repositories
-  if (command === '--fix' && args.includes('--all')) {
-    await fixAllReposCommand(octokit, isDryRun)
-    console.log(chalk.green('\n✅ Done!\n'))
-    process.exit(0)
-  }
-
-  // If --fix flag is provided alone, show usage
-  if (command === '--fix') {
-    console.log(
-      chalk.red('\n❌ Error: --fix requires either --repo or --all flag\n')
-    )
-    console.log(chalk.dim('Usage:'))
-    console.log(
-      chalk.cyan('  pnpm fix --all              ') +
-        chalk.dim('Fix all problematic repositories')
-    )
-    console.log(
-      chalk.cyan('  pnpm fix --repo <identifier>') +
-        chalk.dim('Fix a specific repository')
-    )
-    console.log(chalk.dim('\nExamples:'))
-    console.log(chalk.cyan('  pnpm fix --all'))
-    console.log(chalk.cyan('  pnpm fix --repo my-repo'))
-    console.log(chalk.cyan('  pnpm fix --repo username/my-repo'))
-    console.log(
-      chalk.cyan('  pnpm fix --repo https://github.com/username/my-repo\n')
-    )
-    process.exit(1)
   }
 
   // Default: Scan mode
@@ -282,6 +280,13 @@ async function main() {
 }
 
 main().catch(error => {
+  // Handle user cancellation gracefully (Ctrl+C)
+  if (error.name === 'ExitPromptError' || error.message.includes('SIGINT')) {
+    console.log(chalk.yellow('\n\n👋 Cancelled by user. Goodbye!\n'))
+    process.exit(0)
+  }
+
+  // Handle other errors
   console.error(chalk.red.bold('\n❌ Fatal error:'), error)
   process.exit(1)
 })

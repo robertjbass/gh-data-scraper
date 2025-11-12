@@ -5,10 +5,8 @@
   "main": "index.js",
   "scripts": {
     "scan": "tsx src/index.ts",
-    "fix": "node scripts/fix-wrapper.js",
-    "fix:dry-run": "node scripts/fix-wrapper.js --dry-run",
-    "test:interactive": "tsx src/index.ts --test",
-    "test:interactive:dry-run": "tsx src/index.ts --test --dry-run",
+    "fix": "tsx src/index.ts --fix",
+    "fix:dry-run": "tsx src/index.ts --fix --dry-run",
     "dev": "tsx watch src/index.ts",
     "lint": "eslint . --ext .ts",
     "lint:fix": "eslint . --ext .ts --fix",

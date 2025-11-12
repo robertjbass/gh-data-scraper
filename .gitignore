@@ -74,5 +74,6 @@ tmp
 # macOS
 .DS_Store
 
-# Repair Log
-repair_log.json
+# Data files (but keep the directory structure)
+data/*.json
+!data/.gitkeep

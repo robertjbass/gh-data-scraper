@@ -58,6 +58,10 @@ export type RepairRepoEntry = {
   committed: string[]
   hasGitignore: boolean
   actions: RepairAction[]
+  branches?: {
+    main: string
+    other: string[]
+  }
   hasBeenCleanedUp: boolean
   cleanedUpAt?: string
   error?: string
@@ -77,3 +81,27 @@ export type RepairLogEntry = {
 }
 
 export type RepairLog = RepairLogEntry[]
+
+export type RepoListEntry = {
+  repo: string
+  url: string
+  branches: {
+    main: string
+    other: string[]
+  }
+  private: boolean
+  size: number
+  languages: Record<string, LanguageData>
+  hasNodeModules: boolean
+  hasBuildDirs: boolean
+  hasDotEnv: boolean
+  isExtremelyLarge: boolean
+  isSingleCommit: boolean
+}
+
+export type RepoList = {
+  id: string
+  created: string
+  repos: RepoListEntry[]
+  totalRepos: number
+}

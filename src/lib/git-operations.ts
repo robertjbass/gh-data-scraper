@@ -55,10 +55,22 @@ export class GitRepo {
         message: `Cloned ${this.repoFullName}`,
       }
     } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error)
+
+      // Check if error is due to repository not found (could be archived, deleted, or permission issue)
+      if (errorMessage.includes('Repository not found')) {
+        return {
+          success: false,
+          message: `Repository ${this.repoFullName} not found`,
+          error: `This repository may be archived, deleted, or you may not have access. Check https://github.com/${this.repoFullName}`,
+        }
+      }
+
       return {
         success: false,
         message: `Failed to clone ${this.repoFullName}`,
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage,
       }
     }
   }
@@ -218,10 +230,25 @@ export class GitRepo {
         message: `Pushed to origin/${branchName}`,
       }
     } catch (error) {
+      const errorMessage =
+        error instanceof Error ? error.message : String(error)
+
+      // Check if error is due to archived repository
+      if (
+        errorMessage.includes('archived') ||
+        errorMessage.includes('read-only')
+      ) {
+        return {
+          success: false,
+          message: `Repository ${this.repoFullName} is archived (read-only)`,
+          error: `This repository is archived and cannot accept pushes. Please unarchive it at https://github.com/${this.repoFullName}/settings and try again.`,
+        }
+      }
+
       return {
         success: false,
         message: 'Failed to push changes',
-        error: error instanceof Error ? error.message : String(error),
+        error: errorMessage,
       }
     }
   }

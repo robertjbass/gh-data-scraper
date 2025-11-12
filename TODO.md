@@ -1,9 +1,11 @@
 ## Goal - Remove files that shouldn't be committed such as .env files and node_modules, make more interactive and user-friendly with more user feedback
 
-## Phase 0: Functionality
+## Phase 0: Functionality - New features
 
 - [ ] Make repo public
 - [ ] Fix repos with accidental files committed
+- [ ] Find READMES that are just the repo name and use OpenAI to generate a better README
+- [ ] Create a mode to go through each old repo that hasn't had a commit in a while and provide options to rename, archive, delete, or update the readme
 
 ## Phase 1: Core Refactoring & Safety ✅
 
@@ -55,7 +57,7 @@
 - [x] Add statistics at the end: "Fixed X repos, skipped Y repos, Z errors". Include the list of repos fixed and save it in the reports folder, you can include a list of URLs for the PRs created too
 - [x] Make sure this entire process skips repos that are forks of projects that the user did not create
 - [x] Remove deprecated bash script generation files (fix-repos.sh now in .gitignore)
-- [ ] Improve the script syntax to be more user-friendly
+- [ ] Continue improving the script syntax to be more user-friendly
 
 ## Phase 5: Additional Features
 
@@ -69,9 +71,12 @@
 
 ## Testing:
 
-- [ ] Test dry-run mode: `pnpm start -- --fix --repo robertjbass/phaser-platformer --dry-run`
-- [ ] Test fix mode with specific repo: `pnpm start -- --fix --repo robertjbass/phaser-platformer`
+- [x] Test dry-run mode: `pnpm fix:dry-run <repo-name>`
+- [x] Test fix mode with specific repo: `pnpm fix <repo-name>`
+- [ ] Write more tests
 
 ## Prompts:
 
 - [ ] I need you to just review the entire app logic and make sure it all does what we expect it to do and does it safely and effectively with an intuitive UI. Don't worry about the TODOs, just reason about the actual app logic
+
+- [ ] The repair_log.json file should have more info in it such as isArchived because we want to use this format for all sorts of future features
