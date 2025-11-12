@@ -6,6 +6,7 @@
 - [ ] Fix repos with accidental files committed
 - [ ] Find READMES that are just the repo name and use OpenAI to generate a better README
 - [ ] Create a mode to go through each old repo that hasn't had a commit in a while and provide options to rename, archive, delete, or update the readme
+- [ ] Create an npm package for this app
 
 ## Phase 1: Core Refactoring & Safety ✅
 
